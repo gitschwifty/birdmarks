@@ -274,7 +274,7 @@ Options:
   -t, --tweet <id>     Process a single tweet instead of all bookmarks
   -o, --output <dir>   Output directory (alternative to positional arg)
   -n, --max-pages <n>  Limit pages fetched this run (to avoid rate limits)
-  -N, --new-first      Fetch new bookmarks first before resuming from cursor
+  -N, --new-first      Start from the latest page each run before resuming the old cursor
   --only-new           Only fetch new bookmarks (most recent to anchor), skip old cursor
   -d, --date-folders   Organize bookmarks into yyyy-mm subfolders
   -r, --replies        Include replies from other users (default: off)

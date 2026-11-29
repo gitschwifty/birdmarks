@@ -78,6 +78,31 @@ function createMockBookmark(overrides: Partial<ProcessedBookmark> = {}): Process
 }
 
 describe("generateFrontmatter", () => {
+  test("preserves language and millisecond bookmark time without translation flags", () => {
+    const bookmark = createMockBookmark({
+      originalTweet: createMockTweet({ lang: "ja", bookmarkedAt: "2026-11-29T05:45:12.345Z", isTranslatable: true }),
+    });
+    const result = generateFrontmatter(bookmark, []);
+    expect(parseFrontmatter(result).frontmatter).toMatchObject({ lang: "ja", bookmarked_at: "2026-11-29T05:45:12.345Z" });
+    expect(result).not.toContain("isTranslatable");
+    expect(result).not.toContain("is_translatable");
+  });
+
+  test("does not invent missing metadata or use quoted tweet metadata", () => {
+    const bookmark = createMockBookmark({
+      originalTweet: createMockTweet({ processedQuotedTweet: createMockTweet({ lang: "en", bookmarkedAt: "2026-11-29T00:00:00.123Z" }) }),
+    });
+    const result = generateFrontmatter(bookmark, []);
+    expect(result).not.toContain("lang:");
+    expect(result).not.toContain("bookmarked_at:");
+  });
+
+  test("merging frontmatter retains exact bookmark times and language strings", () => {
+    const generated = generateFrontmatter(createMockBookmark({ originalTweet: createMockTweet({ lang: "und", bookmarkedAt: "2026-11-29T05:45:12.345Z" }) }), []);
+    const merged = mergeFrontmatter({ custom: "preserved" }, generated);
+    expect(parseFrontmatter(merged).frontmatter).toMatchObject({ lang: "und", bookmarked_at: "2026-11-29T05:45:12.345Z", custom: "preserved" });
+  });
+
   test("generates basic frontmatter", () => {
     const bookmark = createMockBookmark();
     const result = generateFrontmatter(bookmark, []);

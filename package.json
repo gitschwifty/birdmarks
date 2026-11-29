@@ -6,6 +6,8 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
     "start": "bun run src/index.ts",
     "export": "bun run src/index.ts",
     "build": "bun build --compile src/index.ts --outfile birdmarks",
@@ -22,6 +24,6 @@
     "typescript": "^5"
   },
   "dependencies": {
-    "@steipete/bird": "^0.7.0"
+    "@steipete/bird": "https://github.com/uniQta/bird/releases/download/v0.9.0-visibility.1/steipete-bird-0.9.0.tgz"
   }
 }

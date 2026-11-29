@@ -398,7 +398,7 @@ export async function exportBookmarks(
 
   // Track if this is a fresh run (no pagination state)
   const isFreshRun = !state.nextCursor && !state.currentPageBookmarks;
-  const hasResumeState = !!state.nextCursor || !!state.currentPageBookmarks;
+  const hasResumeState = !!state.nextCursor || !!state.currentPageBookmarks || !!state.newPhaseCursor;
   let pagesFetchedThisRun = 0;
 
   // === NEW BOOKMARKS PHASE ===
@@ -411,10 +411,11 @@ export async function exportBookmarks(
     // --only-new with a saved newPhaseCursor: two passes
     //   Pass 1: resume from cursor → original anchor (finish interrupted work)
     //   Pass 2: fresh from top → pass 1's first-seen (catch bookmarks added since rate limit)
-    // Otherwise: single pass from top (or cursor) → anchor
+    // -N always starts from the top, even when a new-phase cursor is saved.
+    // Otherwise: single pass from top → anchor
     // On rate limit recovery of pass 2, currentRunFirstExported holds pass 1's first-seen,
     // so it becomes the stop point via originalStopAt.
-    const hadNewPhaseCursor = !!state.newPhaseCursor;
+    const hadNewPhaseCursor = !config.fetchNewFirst && !!state.newPhaseCursor;
     const totalPasses = (config.onlyNew && hadNewPhaseCursor) ? 2 : 1;
     let newPhaseFirstExported: string | undefined;
     let pass1FirstSeen: string | undefined;
@@ -444,14 +445,11 @@ export async function exportBookmarks(
       }
 
       let newPageNum = 0;
-      // Pass 1 resumes from cursor; pass 2 (and single-pass mode) starts fresh from top
-      let currentPageCursor: string | undefined = (pass === 1) ? state.newPhaseCursor : undefined;
+      // Only --only-new without -N resumes pass 1 from a saved cursor.
+      let currentPageCursor: string | undefined = (pass === 1 && hadNewPhaseCursor) ? state.newPhaseCursor : undefined;
 
       newBookmarksLoop: while (true) {
-        newPageNum++;
-        pagesFetchedThisRun++;
-
-        // Check max pages limit
+        // Check the budget before counting/fetching the next page.
         if (config.maxPages && pagesFetchedThisRun >= config.maxPages) {
           // Save current page cursor for resume (to re-fetch this page)
           state.newPhaseCursor = currentPageCursor;
@@ -461,6 +459,8 @@ export async function exportBookmarks(
           return result;
         }
 
+        newPageNum++;
+        pagesFetchedThisRun++;
         console.log(`Fetching new bookmarks page ${newPageNum}...`);
 
         let nextCursor: string | undefined;
@@ -566,7 +566,9 @@ export async function exportBookmarks(
           state.newPhaseCursor = currentPageCursor;
           await saveState(config.outputDir, state);
 
-          await sleep(PAGE_DELAY_MS);
+          if (!config.maxPages || pagesFetchedThisRun < config.maxPages) {
+            await sleep(PAGE_DELAY_MS);
+          }
         } catch (error) {
           if (error instanceof RateLimitError) {
             // Save current page cursor for resume (to re-fetch this page)
@@ -638,6 +640,13 @@ export async function exportBookmarks(
   let completedFullScan = false;
 
   while (true) {
+    // The new phase and the main loop share one page budget. In particular,
+    // hitting the anchor on the last allowed page must not fetch an old page.
+    if (config.maxPages && pagesFetchedThisRun >= config.maxPages) {
+      console.log(`Reached max pages limit (${config.maxPages}). State saved. Run again to continue.`);
+      return result;
+    }
+
     pageNum++;
     pagesFetchedThisRun++;
     state.currentPage = pageNum;
