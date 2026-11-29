@@ -1,54 +1,47 @@
-import { test, expect, describe } from "bun:test";
+import { test, expect, describe, beforeEach, afterEach, mock } from "bun:test";
+import { mkdtemp, rm } from "fs/promises";
+import { join } from "path";
+import { tmpdir } from "os";
 import { processTweet } from "./markdown";
 import type { TweetData } from "@steipete/bird";
 
-// Load test tweets
-const testTweets: TweetData[] = await Bun.file("./tests.json").json();
-
-// Temp output dir for processTweet
-const tmpDir = "/tmp/article-test";
+const originalFetch = globalThis.fetch;
+const redirects = new Map([
+  ["https://t.co/article-root", "https://x.com/i/article/100"],
+  ["https://t.co/article-quote", "https://x.com/i/article/200"],
+]);
+const tweet = (id: string, text: string, quotedTweet?: TweetData): TweetData => ({
+  id, text, author: { username: "author", name: "Author" }, quotedTweet,
+});
 
 describe("Article Detection", () => {
+  let directory: string;
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), "birdmarks-article-test-"));
+    // Fixed public fixtures, with no private tests.json or real HTTP requests.
+    globalThis.fetch = mock(async (input: string | URL | Request) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const target = redirects.get(url) ?? url;
+      if (![...redirects.values()].includes(target)) throw new Error("Unexpected test URL");
+      const response = new Response("<html><title>Test article</title></html>");
+      Object.defineProperty(response, "url", { value: target });
+      return response;
+    }) as unknown as typeof fetch;
+  });
+  afterEach(async () => {
+    globalThis.fetch = originalFetch;
+    await rm(directory, { recursive: true, force: true });
+  });
+
   test("processTweet detects article links in tweets", async () => {
-    // Process a sample of tweets and count article detections
-    const sampleSize = Math.min(50, testTweets.length);
-    const sample = testTweets.slice(0, sampleSize);
-
-    let tweetsWithArticles = 0;
-    const articleIds: string[] = [];
-
-    for (const tweet of sample) {
-      const processed = await processTweet(tweet, tmpDir);
-      if (processed.linkedArticleIds.length > 0) {
-        tweetsWithArticles++;
-        articleIds.push(...processed.linkedArticleIds);
-      }
-    }
-
-    const uniqueArticleIds = [...new Set(articleIds)];
-
-    // We expect to find some articles in any reasonable sample
-    expect(tweetsWithArticles).toBeGreaterThan(0);
-    expect(uniqueArticleIds.length).toBeGreaterThan(0);
-  }, { timeout: 60000 });
+    const processed = await processTweet(tweet("1", "Read https://t.co/article-root"), directory);
+    expect(processed.linkedArticleIds).toEqual(["100"]);
+    expect(processed.processedText).toContain("https://x.com/i/article/100");
+  });
 
   test("article links from quoted tweets are detected", async () => {
-    // Find a tweet with a quoted tweet that has article links
-    for (const tweet of testTweets) {
-      if (!tweet.quotedTweet) continue;
-
-      const processed = await processTweet(tweet, tmpDir);
-
-      // Check if quoted tweet contributed article IDs
-      if (processed.processedQuotedTweet?.linkedArticleIds?.length) {
-        expect(processed.linkedArticleIds.length).toBeGreaterThanOrEqual(
-          processed.processedQuotedTweet.linkedArticleIds.length
-        );
-        return; // Found one, test passes
-      }
-    }
-
-    // If no tweets with quoted articles found, that's okay - skip
-    console.log("No tweets with quoted article links in test data");
-  }, { timeout: 60000 });
+    const processed = await processTweet(tweet("1", "Root post", tweet("2", "Read https://t.co/article-quote")), directory);
+    expect(processed.processedQuotedTweet?.linkedArticleIds).toEqual(["200"]);
+    expect(processed.linkedArticleIds).toEqual(["200"]);
+  });
 });
