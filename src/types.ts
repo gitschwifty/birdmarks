@@ -21,6 +21,8 @@ export interface BookmarkFrontmatter {
   author: string;
   author_name: string;
   date: string; // ISO date (yyyy-mm-dd)
+  lang?: string; // X's detected language, when supplied by bird.
+  bookmarked_at?: string; // UTC bookmark-save timestamp, including milliseconds.
   url: string;
   folder?: string; // X bookmark folder name, or "unlabeled". Only present when --with-folders is used.
   thread_length?: number;
@@ -81,7 +83,7 @@ export interface ExporterState {
   currentPage?: number;
 
   // New bookmarks phase (-N mode) pagination
-  newPhaseCursor?: string; // Cursor for resuming -N mode after rate limit
+  newPhaseCursor?: string; // Resume new-phase work with --only-new; ignored by -N
 
   // First-exported tracking
   previousFirstExported?: string; // From last completed run
@@ -111,7 +113,7 @@ export interface ExporterConfig {
   quoteDepth: number;
   includeReplies: boolean;
   maxPages?: number; // Limit pages per run (undefined = unlimited)
-  fetchNewFirst?: boolean; // Fetch new bookmarks before resuming from cursor
+  fetchNewFirst?: boolean; // Start from latest bookmarks each run before resuming old cursor
   onlyNew?: boolean; // Only fetch new bookmarks (most recent to anchor), skip old cursor
   useDateFolders?: boolean; // Organize bookmarks into yyyy-mm subfolders
   rebuildMode?: boolean; // Iterate all bookmarks from beginning, save cursor as you go

@@ -135,7 +135,7 @@ function generateFrontmatterFromObject(obj: Record<string, unknown>): string {
 
   // Maintain a specific order for readability
   const orderedKeys = [
-    "id", "author", "author_name", "date", "url", "folder",
+    "id", "author", "author_name", "date", "lang", "bookmarked_at", "url", "folder",
     "thread_length", "reply_count", "media_count", "quoted_tweet",
     "hashtags", "links"
   ];
@@ -230,6 +230,14 @@ export function generateFrontmatter(
     const date = new Date(tweet.createdAt);
     const dateStr = date.toISOString().split("T")[0] ?? "unknown-date";
     lines.push(`date: ${dateStr}`);
+  }
+
+  // Preserve bird's values; ID-only reads need not have a bookmark timestamp.
+  if (tweet.lang) {
+    lines.push(`lang: "${escapeYamlString(tweet.lang)}"`);
+  }
+  if (tweet.bookmarkedAt) {
+    lines.push(`bookmarked_at: "${escapeYamlString(tweet.bookmarkedAt)}"`);
   }
 
   // URL to tweet

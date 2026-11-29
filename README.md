@@ -6,6 +6,26 @@ Export your Twitter/X bookmarks to markdown files with full thread expansion, me
 
 - Logged into Twitter/X in Chrome, Safari, or Firefox (for cookie authentication)
 
+## Patched bird dependency and CI
+
+This branch pins a built `@steipete/bird` 0.9.0 package from
+[uniQta/bird v0.9.0-visibility.1](https://github.com/uniQta/bird/releases/tag/v0.9.0-visibility.1),
+built from commit `4d9363db5d7bc14bc0ae1d5c9ea669848856c0f1`.
+It includes the upstream timeline visibility fix tracked in
+[rymalia/bird#3](https://github.com/rymalia/bird/pull/3), so visibility-wrapped
+posts reach the existing text and media export pipeline. Both lockfiles pin
+the built package rather than installing an unbuilt Git checkout.
+
+GitHub Actions runs type checking and tests, then compiles and uploads binaries
+for macOS arm64/x64, Linux x64, and Windows x64. For this branch, use those
+Actions artifacts or build from source to get the fixes described here.
+
+`-N --max-pages 1` now starts at the latest bookmark page even if a previous new
+phase saved a cursor, and permits one page. The new and old phases share the
+same page budget. `--only-new` by itself retains its interrupted-phase resume
+behavior. To retain direct quotes without deeper quote nesting, use
+`--quote-depth 1`; author thread expansion is independent of that setting.
+
 ## Installation
 
 ### Option 1: Download Release (Recommended)
@@ -92,8 +112,9 @@ bun run src/index.ts --backfill-folders
 | `[output-dir]` | Output directory for markdown files (default: `./bookmarks`) |
 | `-o, --output <dir>` | Alternative way to specify output directory |
 | `-t, --tweet <id>` | Process a single tweet instead of all bookmarks |
-| `-n, --max-pages <n>` | Limit pages fetched this run (to avoid rate limits) |
-| `-N, --new-first` | Fetch new bookmarks first before resuming from cursor |
+| `-n, --max-pages <n>` | Limit pages fetched this run, shared across new and resumed bookmarks (to avoid rate limits) |
+| `-N, --new-first` | Fetch new bookmarks from the latest page each run before resuming the old cursor; ignores any saved new-phase cursor |
+| `--only-new` | Export only the new-bookmarks phase; resumes its saved cursor unless `-N` is also supplied |
 | `-d, --date-folders` | Organize bookmarks into `yyyy/mm/` subfolders |
 | `-r, --replies` | Include replies from other users (default: off) |
 | `-R, --rebuild` | Iterate all bookmarks from beginning (saves cursor for resume) |
@@ -132,6 +153,8 @@ id: "2016987515279069403"
 author: DanielleFong
 author_name: "Danielle Fong 🔆"
 date: 2026-01-29
+lang: "en"
+bookmarked_at: "2026-11-29T05:45:12.345Z"
 url: https://twitter.com/DanielleFong/status/2016987515279069403
 folder: "Claude"  # only present with --with-folders; "unlabeled" when not in any folder
 thread_length: 3
@@ -178,6 +201,13 @@ bookmarks/
 ```
 
 ## Features
+
+The `lang` and `bookmarked_at` frontmatter fields preserve bird's values for the
+original bookmarked post. `bookmarked_at` is a UTC timestamp derived by bird
+from the bookmark timeline's sortIndex, retaining seconds and milliseconds.
+Fields are omitted when unavailable (for example a standalone ID read may have
+no bookmark timestamp). The translation-availability flag is not written.
+Existing files skipped by an export are not automatically rewritten.
 
 - **Thread expansion** - Always follows the author's reply chain to capture full threads
 - **Quote tweets** - Recursively fetches nested quoted tweets
